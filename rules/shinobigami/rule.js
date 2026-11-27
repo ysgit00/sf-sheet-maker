@@ -40,7 +40,7 @@ const SG_OUGI_DY = 473; // 두 번째 오의 칸까지의 거리
 // 개수는 × 오른쪽에 숫자로 (오른쪽 ○ 는 세션 중 사용 표시용으로 비워 둠)
 const SG_TOOLS = [['hyorogan', '병량환', 1238], ['jintsugan', '신통환', 1382], ['tongabu', '둔갑부', 1497]];
 const SG_TOOL_NUM_X = 2078;
-// 상위유파 → 하위유파. 드롭다운 값은 '상위유파' 또는 '상위유파 하위유파' 로 그대로 인쇄됨
+// 상위유파 → 하위유파. 드롭다운 값은 '상위유파' 또는 '상위유파 하위유파' (인법 거르기용). 표시·인쇄는 하위유파 이름만
 const SG_SCHOOLS = {
   '하스바 닌군': ['츠바노미 조', '오오즈치 군', '사시가네 반', '오쿠기 무리'],
   '쿠라마 신류': ['마와리가라스', '바요넷', '마왕류', '연화왕권'],
@@ -50,6 +50,10 @@ const SG_SCHOOLS = {
   '오니의 혈통': ['츠치구모', '셰샤', '마가츠비', '나가미미'],
 };
 const SG_CUSTOM = '__custom';
+const sgSchoolName = (v = '') => {
+  const s = Object.keys(SG_SCHOOLS).find((s) => v.startsWith(`${s} `));
+  return s ? v.slice(s.length + 1) : v;
+};
 const SG_SPECIAL_X = [[1917, 2170], [2180, 2433]];
 const SG_PEOPLE_Y = [1188, 1244, 1299, 1355, 1411, 1467, 1523, 1579, 1634]; // 행 위쪽, 높이 51
 const SG_PEOPLE_BOX = { home: 430, secret: 479, ougi: 528 };
@@ -94,7 +98,7 @@ function sgDraw(d) {
   const [x, y, w, hh] = SG_NAME;
   fitText(d.name, x, y, w, hh, 36, 14, false, true);
   for (const [k, , r, l, rr] of SG_BASIC) {
-    const v = k === 'school' && d.school === SG_CUSTOM ? d.school_custom : d[k];
+    const v = k !== 'school' ? d[k] : d.school === SG_CUSTOM ? d.school_custom : sgSchoolName(d.school);
     fitText(v, l, SG_ROW[r] + 4, rr - l, SG_ROW[r + 1] - SG_ROW[r] - 8, 28, 12);
   }
   slotText(d.background, SG_BACKGROUND);
@@ -205,7 +209,7 @@ function fillNinpo(i) {
 function schoolField() {
   const sel = h('select', { name: 'school' }, new Option('-', ''),
     ...Object.entries(SG_SCHOOLS).map(([s, subs]) => h('optgroup', { label: s },
-      new Option(s), ...subs.map((sub) => new Option(`${s} ${sub}`)))),
+      new Option(s), ...subs.map((sub) => new Option(sub, `${s} ${sub}`)))),
     new Option('직접 입력', SG_CUSTOM));
   const custom = input('school_custom', { placeholder: '유파 하위유파' });
   sel.addEventListener('input', () => { sgSyncSchool(); if (sel.value === SG_CUSTOM) custom.focus(); });
