@@ -24,10 +24,9 @@ jobs:
       - uses: actions/checkout@v6
       # 사이트에 필요한 파일만 배포
       - run: |
-          mkdir -p _site/rules
-          cp index.html shinobigami.html _site/
-          cp -r core _site/
-          for d in rules/*/; do mkdir -p "_site/$d" && cp "$d"*.js "$d"*.jpg "_site/$d"; done
+          mkdir _site
+          cp -r index.html core rules _site/
+          rm -f _site/rules/*/*.pdf
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
       - id: deployment

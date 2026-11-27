@@ -9,7 +9,7 @@ body { margin: 0; display: flex; height: 100vh; overflow: hidden; color: var(--f
 .bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
   padding: 14px 24px; background: #fff; border-bottom: 1px solid var(--fg) }
 .bar #reset { margin-left: auto; color: var(--sub) }
-.bar #rule { width: auto; height: 30px; font-weight: 700 }
+.bar #home { font-weight: 700; text-decoration: none }
 form { padding: 0 24px 48px }
 section { display: grid; gap: 10px; padding: 22px 0; border-bottom: 1px solid var(--line) }
 section:last-child { border: 0 }

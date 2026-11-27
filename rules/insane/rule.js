@@ -298,7 +298,7 @@ function loadPacks() {
 
 start({
   id: 'insane',
-  sheet: 'rules/insane/sheet.jpg',
+  sheet: 'sheet.jpg',
   size: [2047, 1340],
   portrait: [315, 72, 485, 488],
   key: 'insane-sheet',

@@ -1,22 +1,29 @@
 <!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
-<title>인세인 캐릭터 시트 · SF Sheet Maker</title>
+<title>SF Sheet Maker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap">
-<link rel="stylesheet" href="core/style.css">
-<div id="side">
-  <div class="bar">
-    <select id="rule" aria-label="룰"></select>
-    <button id="print">PDF 저장</button>
-    <button id="export">시트 저장</button>
-    <label class="btn"><input id="import" type="file" hidden>시트 열기</label>
-    <button id="reset">초기화</button>
-  </div>
-  <form id="f" onsubmit="return false"></form>
-</div>
-<div id="view"><canvas id="c"></canvas></div>
-<script src="core/sheet.js"></script>
-<script src="rules/insane/rule.js"></script>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 40px; padding: 40px 20px; box-sizing: border-box; color: #171717; background: #f5f5f4;
+    font: 14px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif }
+  h1 { margin: 0; font: 800 32px "Nanum Myeongjo", serif; text-align: center }
+  h1 small { display: block; margin-top: 8px; font: 400 14px system-ui, sans-serif; color: #737373 }
+  nav { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center }
+  a { display: grid; gap: 12px; width: 320px; padding: 16px; color: inherit; text-decoration: none; background: #fff;
+    box-shadow: 0 2px 12px #00000014; border: 1px solid transparent }
+  a:hover { border-color: #171717 }
+  img { width: 100%; aspect-ratio: 1.414; object-fit: cover; object-position: top left; border: 1px solid #e5e5e5 }
+  span { font: 700 20px "Nanum Myeongjo", serif; text-align: center }
+  footer { color: #a3a3a3; font-size: 13px }
+  footer a { display: inline; width: auto; padding: 0; color: inherit; background: none; box-shadow: none; text-decoration: underline }
+</style>
+<h1>SF Sheet Maker<small>사이코로 픽션 TRPG 캐릭터 시트 메이커 (비공식 팬메이드)</small></h1>
+<nav>
+  <a href="rules/insane/index.html"><img src="rules/insane/sheet.jpg" alt=""><span>인세인</span></a>
+  <a href="rules/shinobigami/index.html"><img src="rules/shinobigami/sheet.jpg" alt=""><span>시노비가미</span></a>
+</nav>
+<footer><a href="https://github.com/ysgit00/sf-sheet-maker">GitHub</a></footer>
 </html>

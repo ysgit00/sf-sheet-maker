@@ -2,8 +2,8 @@
 // file:// 로 열어도 동작하도록 ES 모듈 대신 일반 <script> 의 전역 스코프를 공유한다.
 const FONT = "'Nanum Myeongjo', serif";
 const RULES = [
-  ['insane', '인세인', 'index.html'],
-  ['shinobigami', '시노비가미', 'shinobigami.html'],
+  ['insane', '인세인'],
+  ['shinobigami', '시노비가미'],
 ];
 
 const $ = (s) => document.querySelector(s);
@@ -191,10 +191,6 @@ function download(data, filename) {
 function start(rule) {
   R = rule;
   [canvas.width, canvas.height] = R.size;
-
-  const nav = $('#rule');
-  for (const [id, name, href] of RULES) nav.add(new Option(name, href, false, id === R.id));
-  nav.onchange = () => (location.href = nav.value);
 
   $('#export').onclick = () => {
     const d = { rule: R.id, ...read() };

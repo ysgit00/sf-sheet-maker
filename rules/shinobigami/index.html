@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>시노비가미 캐릭터 시트 · SF Sheet Maker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="../../core/style.css">
+<div id="side">
+  <div class="bar">
+    <a id="home" class="btn" href="../../index.html">← 홈</a>
+    <button id="print">PDF 저장</button>
+    <button id="export">시트 저장</button>
+    <label class="btn"><input id="import" type="file" hidden>시트 열기</label>
+    <button id="reset">초기화</button>
+  </div>
+  <form id="f" onsubmit="return false"></form>
+</div>
+<div id="view"><canvas id="c"></canvas></div>
+<script src="../../core/sheet.js"></script>
+<script src="rule.js"></script>
+</html>
