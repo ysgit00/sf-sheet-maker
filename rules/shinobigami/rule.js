@@ -57,7 +57,7 @@ const SG_PEOPLE_BOX = { home: 430, secret: 479, ougi: 528 };
 const SG_CUSTOM_KEY = 'shinobigami-custom';
 const SG_TEMPLATE = {
   ninpo: {
-    '인법 이름': { type: '공격', skill: '자유', range: '1', cost: '없음', effect: '효과 텍스트. type 은 공격/서포트/장비. skill 이 특기명 하나면 지정특기를 자동으로 채움' },
+    '인법 이름': { type: '공격', skill: '자유', range: '1', cost: '없음', school: '범용', effect: '효과 텍스트. type 은 공격/서포트/장비. skill 이 특기명 하나면 지정특기를 자동으로 채움. school 은 범용 / 상위유파 / 상위유파 하위유파 (생략하면 항상 표시)' },
   },
 };
 let ninpo = {};
@@ -213,6 +213,17 @@ function schoolField() {
 }
 function sgSyncSchool() {
   form.elements.school_custom.hidden = form.elements.school.value !== SG_CUSTOM;
+  sgSyncNinpo();
+}
+
+// 인법 자동완성: 범용 + 고른 상위유파 + 고른 하위유파. 유파를 안 골랐거나 직접 입력이면 전체
+function sgSyncNinpo() {
+  const list = $('#sg-ninpo'), school = form.elements.school.value;
+  const upper = Object.keys(SG_SCHOOLS).find((s) => school === s || school.startsWith(`${s} `));
+  const all = form.elements.np_all.checked || !upper;
+  list.replaceChildren(...Object.entries(ninpo)
+    .filter(([, v]) => all || !v.school || [`범용`, upper, school].includes(v.school))
+    .map(([n]) => new Option(n)));
 }
 
 // 예전 저장 파일(유파/하위유파 따로)을 드롭다운 값으로 옮김
@@ -252,14 +263,13 @@ function sgBuild() {
       } }, '삭제') : '',
       h('button', { type: 'button', onclick: () => download(SG_TEMPLATE, 'ninpo-template.json') }, '템플릿'),
       h('span', { className: 'hint' }, names.length ? `${names.length}개` : '없어도 직접 입력 가능')),
-    h('datalist', { id: 'sg-ninpo' }, ...names.map((n) => new Option(n)))));
+    h('datalist', { id: 'sg-ninpo' })));
 
   form.append(section('기본',
     field('이름', input('name')),
     ...SG_BASIC.map(([k, label]) => field(label, k === 'school' ? schoolField() : input(k))),
     field('숙적', input('rival')),
-    field('배경', h('textarea', { name: 'background', rows: 3 })),
-    field('백스토리', h('textarea', { name: 'backstory', rows: 3, placeholder: '시트에는 인쇄되지 않음' }))));
+    field('배경', h('textarea', { name: 'background', rows: 3 }))));
 
   form.append(portraitSection('가로 3 : 세로 2 권장'));
 
@@ -277,8 +287,7 @@ function sgBuild() {
     gapRow));
 
   form.append(section('생명력',
-    field('잃은 칸', h('div', { className: 'row worlds' }, ...SG_CATS.map((c, i) => chk(`hp_${i}`, c)))),
-    field('추가 생명력', stepper('hp_extra', 6))));
+    field('잃은 칸', h('div', { className: 'row worlds' }, ...SG_CATS.map((c, i) => chk(`hp_${i}`, c))))));
 
   const npRow = (i) => {
     const name = input(`np${i}_name`, { placeholder: '인법명' });
@@ -290,7 +299,10 @@ function sgBuild() {
       h('div', { className: 'row' }, input(`np${i}_range`, { placeholder: '간격' }), input(`np${i}_cost`, { placeholder: '코스트' })),
       h('textarea', { name: `np${i}_effect`, placeholder: '효과', rows: 2 }));
   };
+  const npAll = input('np_all', { type: 'checkbox' });
+  npAll.addEventListener('input', sgSyncNinpo);
   form.append(section('인법',
+    field('목록', h('label', { className: 'chip' }, npAll, '다른 유파 인법도 보기')),
     field('접근전 공격', sgSkillSelect('np0_skill', '지정특기')),
     ...SG_NP_Y.slice(1).map((_, i) => npRow(i + 1))));
 
