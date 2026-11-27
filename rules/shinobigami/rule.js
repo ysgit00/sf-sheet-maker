@@ -42,12 +42,25 @@ const SG_TOOLS = [['hyorogan', '병량환', 1238], ['jintsugan', '신통환', 13
 const SG_TOOL_NUM_X = 2078;
 // 상위유파 → 하위유파. 드롭다운 값은 '상위유파' 또는 '상위유파 하위유파' (인법 거르기용). 표시·인쇄는 하위유파 이름만
 const SG_SCHOOLS = {
-  '하스바 인군': ['츠바노미 조', '오오즈치 군', '사시가네 반', '오쿠기 무리'],
-  '쿠라마 신류': ['마와리가라스', '바요넷', '마왕류', '연화왕권'],
-  '하구레모노': ['요루가오', 'No.9', '세계닌자연합', '카게에자', '시라누이', '토가메류', '브레멘'],
-  '히라사카 기관': ['토코요', '시코메 무리', '공안은밀국', '쟈코카이병원'],
-  '사립 오토기학원': ['특교위', '학생회', '타라오여학원', '구교사관리위'],
+  '하스바 인군': ['츠바노미구미', '오오즈치군', '사시가네한', '오쿠기슈'],
+  '쿠라마신류': ['마와리가라스', '바요넷', '마왕류', '연화왕권'],
+  '하구레모노': ['요루가오', 'No.9', '세계닌자연합', '카게에자', '시라누이', '토가메류'],
+  '히라사카 기관': ['토코요', '시코메슈', '공안 은밀국', '쟈코카이 종합병원'],
+  '사립 오토기 학원': ['특명 임시 교직원 파견위원회', '오토기 학원 학생회', '사립 타라오 여학원', '구교사 관리위원회'],
   '오니의 혈통': ['츠치구모', '셰샤', '마가츠비', '나가미미'],
+};
+// 예전 저장 데이터의 유파 이름 → 정발 용어
+const SG_RENAME = {
+  '하스바 닌군': '하스바 인군', '쿠라마 신류': '쿠라마신류', '사립 오토기학원': '사립 오토기 학원',
+  '츠바노미 조': '츠바노미구미', '오오즈치 군': '오오즈치군', '사시가네 반': '사시가네한', '오쿠기 무리': '오쿠기슈',
+  '시코메 무리': '시코메슈', '공안은밀국': '공안 은밀국', '쟈코카이병원': '쟈코카이 종합병원',
+  '특교위': '특명 임시 교직원 파견위원회', '학생회': '오토기 학원 학생회', '타라오여학원': '사립 타라오 여학원', '구교사관리위': '구교사 관리위원회',
+};
+const sgRenameSchool = (v = '') => {
+  const up = [...Object.keys(SG_RENAME), ...Object.keys(SG_SCHOOLS)].find((s) => v === s || v.startsWith(`${s} `));
+  if (!up) return v;
+  const sub = v.slice(up.length + 1);
+  return [SG_RENAME[up] || up, SG_RENAME[sub] || sub].filter(Boolean).join(' ');
 };
 const SG_CUSTOM = '__custom';
 const sgSchoolName = (v = '') => {
@@ -268,7 +281,7 @@ function sgSyncSchool() {
 function sgMigrateSchool(d) {
   const sel = form.elements.school;
   if (!('subschool' in d) && (!d.school || sel.value)) return;
-  const v = [d.school, d.subschool].filter(Boolean).join(' ').replace(/^하스바 닌군/, '하스바 인군');
+  const v = sgRenameSchool([d.school, d.subschool].filter(Boolean).join(' '));
   sel.value = v;
   if (v && sel.value !== v) {
     sel.value = SG_CUSTOM;
@@ -370,6 +383,7 @@ start({
   key: 'shinobigami-sheet',
   init() {
     try { ninpo = JSON.parse(localStorage.getItem(SG_CUSTOM_KEY))?.ninpo || {}; } catch { ninpo = {}; }
+    for (const a of Object.values(ninpo)) if (a?.school) a.school = sgRenameSchool(a.school);
   },
   build: sgBuild,
   draw: sgDraw,
