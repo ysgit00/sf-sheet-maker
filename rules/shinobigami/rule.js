@@ -216,13 +216,13 @@ function sgSyncSchool() {
   sgSyncNinpo();
 }
 
-// 인법 자동완성: 범용 + 고른 상위유파 + 고른 하위유파. 유파를 안 골랐거나 직접 입력이면 전체
+// 인법 자동완성: 범용 + 고른 유파. 하위유파를 고르면 상위유파 인법은 제외. 유파를 안 골랐거나 직접 입력이면 전체
 function sgSyncNinpo() {
   const list = $('#sg-ninpo'), school = form.elements.school.value;
-  const upper = Object.keys(SG_SCHOOLS).find((s) => school === s || school.startsWith(`${s} `));
-  const all = form.elements.np_all.checked || !upper;
+  const known = Object.keys(SG_SCHOOLS).some((s) => school === s || school.startsWith(`${s} `));
+  const all = form.elements.np_all.checked || !known;
   list.replaceChildren(...Object.entries(ninpo)
-    .filter(([, v]) => all || !v.school || [`범용`, upper, school].includes(v.school))
+    .filter(([, v]) => all || !v.school || v.school === '범용' || v.school === school)
     .map(([n]) => new Option(n)));
 }
 
