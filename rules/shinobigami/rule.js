@@ -37,8 +37,19 @@ const SG_NP_Y = [1133, 1203, 1273, 1342, 1412, 1482, 1552, 1622]; // 인법 행 
 const SG_NP_TYPES = { 공격: 958, 서포트: 1004, 장비: 1052 }; // 공·서·장 글자 중심 x
 const SG_OUGI_TYPES = ['크리티컬히트', '범위공격', '불사신', '절대방어', '완전성공', '판정방해', '추가인법'];
 const SG_OUGI_DY = 473; // 두 번째 오의 칸까지의 거리
+// 개수는 × 오른쪽에 숫자로 (오른쪽 ○ 는 세션 중 사용 표시용으로 비워 둠)
 const SG_TOOLS = [['hyorogan', '병량환', 1238], ['jintsugan', '신통환', 1382], ['tongabu', '둔갑부', 1497]];
-const SG_TOOL_X = [2265, 2295, 2324, 2353, 2383, 2412];
+const SG_TOOL_NUM_X = 2078;
+// 상위유파 → 하위유파. 드롭다운 값은 '상위유파' 또는 '상위유파 하위유파' 로 그대로 인쇄됨
+const SG_SCHOOLS = {
+  '하스바 닌군': ['츠바노미 조', '오오즈치 군', '사시가네 반', '오쿠기 무리'],
+  '쿠라마 신류': ['마와리가라스', '바요넷', '마왕류', '연화왕권'],
+  '하구레모노': ['요루가오', 'No.9', '세계닌자연합', '카게에자', '시라누이', '토가메류', '브레멘'],
+  '히라사카 기관': ['토코요', '시코메 무리', '공안은밀국', '쟈코카이병원'],
+  '사립 오토기학원': ['특교위', '학생회', '타라오여학원', '구교사관리위'],
+  '오니의 혈통': ['츠치구모', '셰샤', '마가츠비', '나가미미'],
+};
+const SG_CUSTOM = '__custom';
 const SG_SPECIAL_X = [[1917, 2170], [2180, 2433]];
 const SG_PEOPLE_Y = [1188, 1244, 1299, 1355, 1411, 1467, 1523, 1579, 1634]; // 행 위쪽, 높이 51
 const SG_PEOPLE_BOX = { home: 430, secret: 479, ougi: 528 };
@@ -83,7 +94,7 @@ function sgDraw(d) {
   const [x, y, w, hh] = SG_NAME;
   fitText(d.name, x, y, w, hh, 36, 14, false, true);
   for (const [k, , r, l, rr] of SG_BASIC) {
-    const v = k === 'school' ? [d.school, d.subschool].filter(Boolean).join(' ') : d[k];
+    const v = k === 'school' && d.school === SG_CUSTOM ? d.school_custom : d[k];
     fitText(v, l, SG_ROW[r] + 4, rr - l, SG_ROW[r + 1] - SG_ROW[r] - 8, 28, 12);
   }
   slotText(d.background, SG_BACKGROUND);
@@ -157,13 +168,7 @@ function sgDraw(d) {
   });
 
   // 닌자도구
-  for (const [k, , cy] of SG_TOOLS) {
-    SG_TOOL_X.slice(0, Math.min(6, +d[k] || 0)).forEach((cx) => {
-      ctx.beginPath();
-      ctx.arc(cx, cy, 9, 0, 2 * Math.PI);
-      ctx.fill();
-    });
-  }
+  for (const [k, , cy] of SG_TOOLS) if (d[k]) text(d[k], SG_TOOL_NUM_X, cy, 34);
   SG_SPECIAL_X.forEach(([l, r], i) => {
     const s = [d[`sp${i}_name`], d[`sp${i}_effect`]].filter(Boolean).join(': ');
     fitText(s, l + 6, 1594, r - l - 12, 55, 22, 9);
@@ -196,6 +201,32 @@ function fillNinpo(i) {
   update();
 }
 
+// 유파·하위유파를 한 드롭다운으로. 목록에 없으면 '직접 입력'
+function schoolField() {
+  const sel = h('select', { name: 'school' }, new Option('-', ''),
+    ...Object.entries(SG_SCHOOLS).map(([s, subs]) => h('optgroup', { label: s },
+      new Option(s), ...subs.map((sub) => new Option(`${s} ${sub}`)))),
+    new Option('직접 입력', SG_CUSTOM));
+  const custom = input('school_custom', { placeholder: '유파 하위유파' });
+  sel.addEventListener('input', () => { sgSyncSchool(); if (sel.value === SG_CUSTOM) custom.focus(); });
+  return h('div', { className: 'row' }, sel, custom);
+}
+function sgSyncSchool() {
+  form.elements.school_custom.hidden = form.elements.school.value !== SG_CUSTOM;
+}
+
+// 예전 저장 파일(유파/하위유파 따로)을 드롭다운 값으로 옮김
+function sgMigrateSchool(d) {
+  const sel = form.elements.school;
+  if (!('subschool' in d) && (!d.school || sel.value)) return;
+  const v = [d.school, d.subschool].filter(Boolean).join(' ');
+  sel.value = v;
+  if (v && sel.value !== v) {
+    sel.value = SG_CUSTOM;
+    form.elements.school_custom.value = v;
+  }
+}
+
 function sgBuild() {
   const names = Object.keys(ninpo);
   const fileIn = input('', { type: 'file', accept: '.json', multiple: true, hidden: true });
@@ -225,10 +256,7 @@ function sgBuild() {
 
   form.append(section('기본',
     field('이름', input('name')),
-    ...SG_BASIC.flatMap(([k, label]) => {
-      const f = field(label, input(k));
-      return k === 'school' ? [f, field('하위유파', input('subschool'))] : [f];
-    }),
+    ...SG_BASIC.map(([k, label]) => field(label, k === 'school' ? schoolField() : input(k))),
     field('숙적', input('rival')),
     field('배경', h('textarea', { name: 'background', rows: 3 })),
     field('백스토리', h('textarea', { name: 'backstory', rows: 3, placeholder: '시트에는 인쇄되지 않음' }))));
@@ -299,6 +327,6 @@ start({
   },
   build: sgBuild,
   draw: sgDraw,
-  afterWrite: () => sgSyncGap(),
-  afterReset: () => sgSyncGap(),
+  afterWrite(d) { sgMigrateSchool(d); sgSyncSchool(); sgSyncGap(); },
+  afterReset() { sgSyncSchool(); sgSyncGap(); },
 });
