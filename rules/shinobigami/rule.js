@@ -289,10 +289,10 @@ function sgSyncNinpoRow(i) {
   for (const g of skill.querySelectorAll('optgroup')) g.hidden = [...g.children].every((o) => o.hidden);
 }
 
-// 유파·하위유파를 한 드롭다운으로. 고류유파는 전국편일 때만. 목록에 없으면 '직접 입력'
+// 유파·하위유파를 한 드롭다운으로. 전국편이면 고류유파만, 아니면 현대 유파만. 목록에 없으면 '직접 입력'
 function schoolField() {
   const sel = h('select', { name: 'school' }, new Option('-', ''),
-    ...Object.entries(SG_SCHOOLS).map(([s, subs]) => h('optgroup', { label: s },
+    ...Object.entries(SG_SCHOOLS).map(([s, subs]) => h('optgroup', { label: s, className: 'modern' },
       new Option(s), ...subs.map((sub) => new Option(sub, `${s} ${sub}`)))),
     h('optgroup', { label: '고류유파 (전국편)', className: 'koryu' }, ...SG_KORYU.map((s) => new Option(s, `고류유파 ${s}`))),
     new Option('직접 입력', SG_CUSTOM));
@@ -302,7 +302,9 @@ function schoolField() {
 }
 function sgSyncSchool() {
   form.elements.school_custom.hidden = form.elements.school.value !== SG_CUSTOM;
-  form.querySelector('optgroup.koryu').hidden = !sgRegs().includes('전국편');
+  const sengoku = sgRegs().includes('전국편');
+  form.querySelector('optgroup.koryu').hidden = !sengoku;
+  for (const g of form.querySelectorAll('optgroup.modern')) g.hidden = sengoku;
   form.elements.rank_custom.hidden = form.elements.rank.value !== SG_CUSTOM;
 }
 
