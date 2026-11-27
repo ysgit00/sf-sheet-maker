@@ -63,8 +63,16 @@ const sgRenameSchool = (v = '') => {
   return [SG_RENAME[up] || up, SG_RENAME[sub] || sub].filter(Boolean).join(' ');
 };
 const SG_CUSTOM = '__custom';
+// 전국편 레귤레이션에서만 고를 수 있는 고류유파. 드롭다운 값은 '고류유파 이름'
+const SG_KORYU = ['이가닌자', '코우가닌자', '우라야규', '네고로 무리', '슷파', '노키자루', '랏파', '톳파', '사이가 무리', '쿠로하바키 조', '자토우 무리',
+  '하치야 무리', '야츠후사', '쿠로쿠와 조', '카와나미 무리', '야마쿠구리', '카루타 무리', '콘지키안', '스쿠나 무리', '진언입천류', '츠치미카도', '바테렌'];
+const SG_REGS = ['퇴마편', '전국편'];
+const SG_RANKS = ['쿠사', '하급닌자', '하급닌자 지휘관', '중급닌자', '중급닌자 지휘관', '상급닌자', '상급닌자 지휘관', '두령'];
+const SG_RANK_DEFAULT = '중급닌자';
+// 예전 저장 데이터의 계급 표기 → 드롭다운 값
+const SG_RANK_OLD = { 하닌: '하급닌자', 하닌두: '하급닌자 지휘관', 중닌: '중급닌자', 중닌두: '중급닌자 지휘관', 상닌: '상급닌자', 상닌두: '상급닌자 지휘관' };
 const sgSchoolName = (v = '') => {
-  const s = Object.keys(SG_SCHOOLS).find((s) => v.startsWith(`${s} `));
+  const s = [...Object.keys(SG_SCHOOLS), '고류유파'].find((s) => v.startsWith(`${s} `));
   return s ? v.slice(s.length + 1) : v;
 };
 const SG_SPECIAL_X = [[1917, 2170], [2180, 2433]];
@@ -75,9 +83,13 @@ const SG_CUSTOM_KEY = 'shinobigami-custom';
 const SG_TEMPLATE = {
   ninpo: {
     '인법 이름': { type: '공격', skill: '자유', range: '1', cost: '없음', school: '범용', effect: '효과 텍스트. type 은 공격/서포트/장비. skill 이 특기명 하나면 지정특기를 자동으로 채움. school 은 범용 / 상위유파 / 상위유파 하위유파 (생략하면 항상 표시)' },
+    '비전인법 이름': { type: '서포트', skill: '없음', range: '없음', cost: '1', school: '하스바 인군', secret: true, rank: '중급닌자 지휘관', reg: '퇴마편', effect: 'secret: 비전인법 (하위유파는 못 고름). rank: 이 계급 이상만. reg: 이 레귤레이션을 골랐을 때만 (생략 가능)' },
+  },
+  background: {
+    '배경 이름': { type: '장점', merit: '-1', effect: '효과 텍스트. type 은 장점/단점. merit 는 공적점. reg 를 적으면 그 레귤레이션을 골랐을 때만 표시', reg: '퇴마편' },
   },
 };
-let ninpo = {};
+let ninpo = {}, background = {};
 
 // 줄마다 위치/너비가 다른 칸 [왼쪽, 오른쪽, 중심 y] 에 들어가도록 글자 크기를 줄여 가며 채운다
 function slotText(s, slots, max = 28, min = 12, font = `{}px ${FONT}`) {
@@ -111,10 +123,10 @@ function sgDraw(d) {
   const [x, y, w, hh] = SG_NAME;
   fitText(d.name, x, y, w, hh, 36, 14, false, true);
   for (const [k, , r, l, rr] of SG_BASIC) {
-    const v = k !== 'school' ? d[k] : d.school === SG_CUSTOM ? d.school_custom : sgSchoolName(d.school);
+    const v = d[k] === SG_CUSTOM ? d[`${k}_custom`] : k === 'school' ? sgSchoolName(d.school) : d[k];
     fitText(v, l, SG_ROW[r] + 4, rr - l, SG_ROW[r + 1] - SG_ROW[r] - 8, 28, 12);
   }
-  slotText(d.background, SG_BACKGROUND);
+  slotText(sgBgText(d), SG_BACKGROUND);
 
   // 특기
   ctx.save();
@@ -217,15 +229,24 @@ function sgAllowed(spec = '자유') {
   return list.length ? list : all;
 }
 
+// 고른 레귤레이션·계급으로 거르기. 계급을 직접 입력했으면 계급 제한은 무시
+const sgRegs = () => SG_REGS.filter((_, i) => form.elements[`reg_${i}`].checked);
+function sgPass(a) {
+  const rank = SG_RANKS.indexOf(form.elements.rank.value);
+  return (!a.reg || sgRegs().includes(a.reg)) && (!a.rank || rank < 0 || rank >= SG_RANKS.indexOf(a.rank));
+}
+
 // 범용 + 고른 유파 인법을 유파별로 묶어 표시 (유파마다 일반 → 비전 순). 하위유파를 고르면 상위유파 인법 중 비전인법은 제외
-// 유파를 안 골랐거나 직접 입력이면 전체. 범위 밖이 된 기존 선택값은 유지
+// 요마인법은 유파와 상관없이 표시. 유파를 안 골랐거나 직접 입력이면 전체. 범위 밖이 된 기존 선택값은 유지
 function sgRefreshPick(i, keep = npField(i, 'pick').value) {
   const pick = npField(i, 'pick'), school = form.elements.school.value;
   const up = Object.keys(SG_SCHOOLS).find((s) => school === s || school.startsWith(`${s} `));
+  const known = up || school.startsWith('고류유파 ');
   const groups = { 범용: [] }, label = { 범용: '범용' };
   for (const [k, v] of Object.entries(ninpo)) {
     const g = v.school || '기타';
-    if (up && !(g === '범용' || g === school || g === '기타' || (g === up && !v.secret))) continue;
+    if (known && !(['범용', '기타', '요마', school].includes(g) || (g === up && !v.secret))) continue;
+    if (!sgPass(v)) continue;
     if (!label[g]) {
       groups[g] = []; groups[`${g}\n비전`] = [];
       label[g] = sgSchoolName(g);
@@ -235,7 +256,7 @@ function sgRefreshPick(i, keep = npField(i, 'pick').value) {
   }
   pick.replaceChildren(new Option('-', ''), ...Object.entries(groups).filter(([, ks]) => ks.length)
     .map(([g, ks]) => h('optgroup', { label: label[g] ?? '범용 비전' }, ...ks.map((k) => new Option(k)))));
-  if (keep in ninpo && ![...pick.options].some((o) => o.value === keep)) pick.add(new Option(`${keep} (다른 유파)`, keep));
+  if (keep in ninpo && ![...pick.options].some((o) => o.value === keep)) pick.add(new Option(`${keep} (목록 외)`, keep));
   pick.add(new Option('직접 입력', SG_CUSTOM));
   pick.value = keep;
   sgSyncNinpoRow(i);
@@ -267,65 +288,138 @@ function sgSyncNinpoRow(i) {
   for (const o of skill.options) o.hidden = !!opts && !!o.value && !opts.includes(o.value);
   for (const g of skill.querySelectorAll('optgroup')) g.hidden = [...g.children].every((o) => o.hidden);
 }
-const sgRefreshPicks = () => SG_NP_Y.slice(1).forEach((_, i) => sgRefreshPick(i + 1));
 
-// 유파·하위유파를 한 드롭다운으로. 목록에 없으면 '직접 입력'
+// 유파·하위유파를 한 드롭다운으로. 고류유파는 전국편일 때만. 목록에 없으면 '직접 입력'
 function schoolField() {
   const sel = h('select', { name: 'school' }, new Option('-', ''),
     ...Object.entries(SG_SCHOOLS).map(([s, subs]) => h('optgroup', { label: s },
       new Option(s), ...subs.map((sub) => new Option(sub, `${s} ${sub}`)))),
+    h('optgroup', { label: '고류유파 (전국편)', className: 'koryu' }, ...SG_KORYU.map((s) => new Option(s, `고류유파 ${s}`))),
     new Option('직접 입력', SG_CUSTOM));
   const custom = input('school_custom', { placeholder: '유파 하위유파' });
-  sel.addEventListener('input', () => { sgSyncSchool(); sgRefreshPicks(); if (sel.value === SG_CUSTOM) custom.focus(); });
+  sel.addEventListener('input', () => { sgSyncSchool(); sgRefreshLists(); if (sel.value === SG_CUSTOM) custom.focus(); });
   return h('div', { className: 'row' }, sel, custom);
 }
 function sgSyncSchool() {
   form.elements.school_custom.hidden = form.elements.school.value !== SG_CUSTOM;
+  form.querySelector('optgroup.koryu').hidden = !sgRegs().includes('전국편');
+  form.elements.rank_custom.hidden = form.elements.rank.value !== SG_CUSTOM;
 }
 
-// 예전 저장 파일(유파/하위유파 따로)을 드롭다운 값으로 옮김
-function sgMigrateSchool(d) {
+function rankField() {
+  const sel = h('select', { name: 'rank' }, ...SG_RANKS.map((r) => new Option(r, r, r === SG_RANK_DEFAULT, r === SG_RANK_DEFAULT)),
+    new Option('직접 입력', SG_CUSTOM));
+  const custom = input('rank_custom', { placeholder: '계급' });
+  sel.addEventListener('input', () => { sgSyncSchool(); sgRefreshLists(); if (sel.value === SG_CUSTOM) custom.focus(); });
+  return h('div', { className: 'row' }, sel, custom);
+}
+
+// 예전 저장 파일(유파/하위유파 따로, 계급 직접 입력, 배경 한 칸)을 지금 형식으로 옮김
+function sgMigrate(d) {
   const sel = form.elements.school;
-  if (!('subschool' in d) && (!d.school || sel.value)) return;
-  const v = sgRenameSchool([d.school, d.subschool].filter(Boolean).join(' '));
-  sel.value = v;
-  if (v && sel.value !== v) {
-    sel.value = SG_CUSTOM;
-    form.elements.school_custom.value = v;
+  if ('subschool' in d || (d.school && !sel.value)) {
+    const v = sgRenameSchool([d.school, d.subschool].filter(Boolean).join(' '));
+    sel.value = v;
+    if (v && sel.value !== v) {
+      sel.value = SG_CUSTOM;
+      form.elements.school_custom.value = v;
+    }
+  }
+  const rank = form.elements.rank;
+  if (d.rank && rank.value !== d.rank) {
+    const v = SG_RANK_OLD[d.rank.trim()] || d.rank.trim();
+    rank.value = v;
+    if (rank.value !== v) {
+      rank.value = SG_CUSTOM;
+      form.elements.rank_custom.value = d.rank;
+    }
+  } else if (!d.rank) rank.value = SG_RANK_DEFAULT;
+  if (d.background && !Object.keys(d).some((k) => /^bg\d_/.test(k))) {
+    form.elements.bg0_name.value = d.background;
+    d.bg0_pick = SG_CUSTOM;
   }
 }
 
+// 배경: 목록에서 고르거나 직접 입력. 인쇄는 '이름(장)' 을 쉼표로 이어서
+const SG_BG_ROWS = 6;
+const bgField = (i, n) => form.elements[`bg${i}_${n}`];
+function sgBgText(d) {
+  const out = [];
+  for (let i = 0; i < SG_BG_ROWS; i++) {
+    const key = d[`bg${i}_pick`];
+    const custom = key === SG_CUSTOM, name = custom ? d[`bg${i}_name`] : key, type = custom ? d[`bg${i}_type`] : background[key]?.type;
+    if (name) out.push(type ? `${name}(${type[0]})` : name);
+  }
+  return out.join(', ');
+}
+function sgRefreshBg(i, keep = bgField(i, 'pick').value) {
+  const pick = bgField(i, 'pick'), groups = { 장점: [], 단점: [] };
+  for (const [k, v] of Object.entries(background)) if (sgPass(v)) (groups[v.type] ||= []).push(k);
+  const opt = (k) => new Option(`${k} (공적점 ${background[k].merit})`, k);
+  pick.replaceChildren(new Option('-', ''), ...Object.entries(groups).filter(([, ks]) => ks.length)
+    .map(([g, ks]) => h('optgroup', { label: g }, ...ks.map(opt))));
+  if (keep in background && ![...pick.options].some((o) => o.value === keep)) pick.add(new Option(`${keep} (목록 외)`, keep));
+  pick.add(new Option('직접 입력', SG_CUSTOM));
+  pick.value = keep;
+  sgSyncBgRow(i);
+}
+function sgSyncBgRow(i) {
+  const key = bgField(i, 'pick').value, custom = key === SG_CUSTOM, a = background[key];
+  bgField(i, 'name').hidden = bgField(i, 'type').hidden = !custom;
+  const hint = form.querySelector(`[data-bg="${i}"]`);
+  hint.textContent = a ? `${a.type} · 공적점 ${a.merit}${a.reg ? ` · ${a.reg}` : ''} — ${a.effect}` : '';
+  hint.hidden = !a;
+}
+const sgRefreshLists = () => {
+  SG_NP_Y.slice(1).forEach((_, i) => sgRefreshPick(i + 1));
+  for (let i = 0; i < SG_BG_ROWS; i++) sgRefreshBg(i);
+};
+
 function sgBuild() {
-  const names = Object.keys(ninpo);
+  const count = Object.keys(ninpo).length + Object.keys(background).length;
   const fileIn = input('', { type: 'file', accept: '.json', multiple: true, hidden: true });
   fileIn.onchange = async () => {
     try {
       for (const f of fileIn.files) {
         const c = JSON.parse(await f.text());
-        if (typeof c.ninpo !== 'object' || !c.ninpo) throw f.name;
-        Object.assign(ninpo, c.ninpo);
+        const ok = (o) => typeof o === 'object' && o;
+        if (!ok(c.ninpo) && !ok(c.background)) throw f.name;
+        if (ok(c.ninpo)) Object.assign(ninpo, c.ninpo);
+        if (ok(c.background)) Object.assign(background, c.background);
       }
-      localStorage.setItem(SG_CUSTOM_KEY, JSON.stringify({ ninpo }));
+      localStorage.setItem(SG_CUSTOM_KEY, JSON.stringify({ ninpo, background }));
       location.reload();
     } catch (e) { alert(`형식이 올바르지 않습니다: ${e}\n템플릿을 참고해 주세요.`); }
     fileIn.value = '';
   };
-  form.append(section('인법 데이터',
+  form.append(section('인법·배경 데이터',
     h('div', { className: 'row' },
-      h('label', { className: 'btn' }, fileIn, names.length ? '추가' : '불러오기'),
-      names.length ? h('button', { type: 'button', onclick: () => {
-        if (!confirm('불러온 인법 데이터를 삭제할까요?')) return;
+      h('label', { className: 'btn' }, fileIn, count ? '추가' : '불러오기'),
+      count ? h('button', { type: 'button', onclick: () => {
+        if (!confirm('불러온 인법·배경 데이터를 삭제할까요?')) return;
         localStorage.removeItem(SG_CUSTOM_KEY);
         location.reload();
       } }, '삭제') : '',
-      h('button', { type: 'button', onclick: () => download(SG_TEMPLATE, 'ninpo-template.json') }, '템플릿'),
-      h('span', { className: 'hint' }, names.length ? `${names.length}개` : '없어도 직접 입력 가능'))));
+      h('button', { type: 'button', onclick: () => download(SG_TEMPLATE, 'shinobigami-template.json') }, '템플릿'),
+      h('span', { className: 'hint' }, count ? `인법 ${Object.keys(ninpo).length}개 · 배경 ${Object.keys(background).length}개` : '없어도 직접 입력 가능'))));
+
+  const regs = SG_REGS.map((r, i) => chk(`reg_${i}`, r));
+  for (const l of regs) l.firstChild.addEventListener('input', () => { sgSyncSchool(); sgRefreshLists(); });
+  form.append(section('레귤레이션', h('div', { className: 'row' }, ...regs,
+    h('span', { className: 'hint' }, '중복 선택 가능'))));
 
   form.append(section('기본',
     field('이름', input('name')),
-    ...SG_BASIC.map(([k, label]) => field(label, k === 'school' ? schoolField() : input(k))),
-    field('숙적', input('rival')),
-    field('배경', h('textarea', { name: 'background', rows: 3 }))));
+    ...SG_BASIC.map(([k, label]) => field(label, k === 'school' ? schoolField() : k === 'rank' ? rankField() : input(k))),
+    field('숙적', input('rival'))));
+
+  form.append(section('배경', ...Array.from({ length: SG_BG_ROWS }, (_, i) => {
+    const pick = h('select', { name: `bg${i}_pick` });
+    pick.onchange = () => { sgSyncBgRow(i); if (pick.value === SG_CUSTOM) bgField(i, 'name').focus(); update(); };
+    return h('div', { className: 'ab', 'data-n': i + 1 }, pick,
+      input(`bg${i}_name`, { placeholder: '배경명' }), select(`bg${i}_type`, ['장점', '단점']),
+      h('div', { className: 'hint', 'data-bg': i, style: 'flex-basis:100%;margin:0' }));
+  })));
 
   form.append(portraitSection('가로 3 : 세로 2 권장'));
 
@@ -388,17 +482,25 @@ start({
   portrait: [90, 250, 615, 396],
   key: 'shinobigami-sheet',
   init() {
-    try { ninpo = JSON.parse(localStorage.getItem(SG_CUSTOM_KEY))?.ninpo || {}; } catch { ninpo = {}; }
+    let c;
+    try { c = JSON.parse(localStorage.getItem(SG_CUSTOM_KEY)) || {}; } catch { c = {}; }
+    ninpo = c.ninpo || {};
+    background = c.background || {};
     for (const a of Object.values(ninpo)) if (a?.school) a.school = sgRenameSchool(a.school);
   },
   build: sgBuild,
   draw: sgDraw,
   afterWrite(d) {
-    sgMigrateSchool(d); sgSyncSchool(); sgSyncGap();
+    sgMigrate(d); sgSyncSchool(); sgSyncGap();
     SG_NP_Y.slice(1).forEach((_, j) => {
       const i = j + 1, name = npField(i, 'name').value;
       sgRefreshPick(i, d[`np${i}_pick`] || (name ? (name in ninpo ? name : SG_CUSTOM) : ''));
     });
+    for (let i = 0; i < SG_BG_ROWS; i++) sgRefreshBg(i, d[`bg${i}_pick`] || '');
   },
-  afterReset() { sgSyncSchool(); sgSyncGap(); SG_NP_Y.slice(1).forEach((_, j) => sgRefreshPick(j + 1, '')); },
+  afterReset() {
+    sgSyncSchool(); sgSyncGap();
+    SG_NP_Y.slice(1).forEach((_, j) => sgRefreshPick(j + 1, ''));
+    for (let i = 0; i < SG_BG_ROWS; i++) sgRefreshBg(i, '');
+  },
 });
