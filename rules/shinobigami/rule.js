@@ -42,7 +42,7 @@ const SG_TOOLS = [['hyorogan', '병량환', 1238], ['jintsugan', '신통환', 13
 const SG_TOOL_NUM_X = 2078;
 // 상위유파 → 하위유파. 드롭다운 값은 '상위유파' 또는 '상위유파 하위유파' (인법 거르기용). 표시·인쇄는 하위유파 이름만
 const SG_SCHOOLS = {
-  '하스바 닌군': ['츠바노미 조', '오오즈치 군', '사시가네 반', '오쿠기 무리'],
+  '하스바 인군': ['츠바노미 조', '오오즈치 군', '사시가네 반', '오쿠기 무리'],
   '쿠라마 신류': ['마와리가라스', '바요넷', '마왕류', '연화왕권'],
   '하구레모노': ['요루가오', 'No.9', '세계닌자연합', '카게에자', '시라누이', '토가메류', '브레멘'],
   '히라사카 기관': ['토코요', '시코메 무리', '공안은밀국', '쟈코카이병원'],
@@ -193,17 +193,62 @@ const sgSkillSelect = (name, empty = '-', ...extra) => h('select', { name }, new
 const chk = (name, label) => h('label', { className: 'chip' }, input(name, { type: 'checkbox' }), label);
 const npField = (i, n) => form.elements[`np${i}_${n}`];
 
-// 인법 이름이 불러온 데이터에 있으면 나머지 칸을 채움
-function fillNinpo(i) {
-  const a = ninpo[npField(i, 'name').value];
-  if (!a) return;
-  npField(i, 'type').value = a.type || '';
-  npField(i, 'range').value = a.range ?? '';
-  npField(i, 'cost').value = a.cost ?? '';
-  npField(i, 'effect').value = a.effect || '';
-  npField(i, 'skill').value = SG_SKILLS.flat().includes(a.skill) ? a.skill : '';
+// 인법 지정특기 표기 → 고를 수 있는 특기. 자유/가변: 전체, '원하는 체술' 등: 그 분야, '·' 로 나열: 그 특기들
+function sgAllowed(spec = '자유') {
+  if (!spec || spec === '없음') return [];
+  const all = SG_SKILLS.flat();
+  if (spec.includes('원하는')) {
+    return [...SG_CATS.flatMap((c, i) => (spec.includes(c) ? SG_SKILLS[i] : [])), ...all.filter((s) => spec.includes(s))];
+  }
+  const list = spec.split(/[·,]/).map((s) => s.trim()).filter((s) => all.includes(s));
+  return list.length ? list : all;
+}
+
+// 범용 + 고른 유파 인법을 유파별로 묶어 표시. 하위유파를 고르면 상위유파 인법은 제외. 유파를 안 골랐거나 직접 입력이면 전체
+// 범위 밖이 된 기존 선택값은 유지
+function sgRefreshPick(i, keep = npField(i, 'pick').value) {
+  const pick = npField(i, 'pick'), school = form.elements.school.value;
+  const known = Object.keys(SG_SCHOOLS).some((s) => school === s || school.startsWith(`${s} `));
+  const groups = {};
+  for (const [k, v] of Object.entries(ninpo)) {
+    const g = v.school || '기타';
+    if (!known || g === '범용' || g === school || g === '기타') (groups[g] ||= []).push(k);
+  }
+  pick.replaceChildren(new Option('-', ''),
+    ...Object.entries(groups).map(([g, ks]) => h('optgroup', { label: g === '범용' ? g : sgSchoolName(g) }, ...ks.map((k) => new Option(k)))));
+  if (keep in ninpo && ![...pick.options].some((o) => o.value === keep)) pick.add(new Option(`${keep} (다른 유파)`, keep));
+  pick.add(new Option('직접 입력', SG_CUSTOM));
+  pick.value = keep;
+  sgSyncNinpoRow(i);
+}
+
+// 목록에서 고르면 값만 채우고 입력창은 숨김. '직접 입력'이면 모두 보임 (직전 값 유지)
+function fillNinpo(i, key) {
+  const a = ninpo[key], opts = a ? sgAllowed(a.skill) : [];
+  if (key !== SG_CUSTOM) {
+    npField(i, 'name').value = a ? a.name || key : '';
+    npField(i, 'type').value = a?.type || '';
+    npField(i, 'range').value = a?.range ?? '';
+    npField(i, 'cost').value = a?.cost ?? '';
+    npField(i, 'effect').value = a?.effect || '';
+    npField(i, 'skill').value = opts.length === 1 ? opts[0] : a && !opts.length ? '없음' : '';
+  }
+  sgSyncNinpoRow(i);
+  if (opts.length > 1 || key === SG_CUSTOM) npField(i, key === SG_CUSTOM ? 'name' : 'skill').focus();
   update();
 }
+
+function sgSyncNinpoRow(i) {
+  const key = npField(i, 'pick').value, custom = key === SG_CUSTOM;
+  for (const n of ['name', 'type', 'effect']) npField(i, n).hidden = !custom;
+  npField(i, 'range').parentNode.hidden = !custom;
+  const a = ninpo[key], skill = npField(i, 'skill');
+  const opts = custom ? null : a ? sgAllowed(a.skill) : [];
+  skill.hidden = !!opts && opts.length <= 1;
+  for (const o of skill.options) o.hidden = !!opts && !!o.value && !opts.includes(o.value);
+  for (const g of skill.querySelectorAll('optgroup')) g.hidden = [...g.children].every((o) => o.hidden);
+}
+const sgRefreshPicks = () => SG_NP_Y.slice(1).forEach((_, i) => sgRefreshPick(i + 1));
 
 // 유파·하위유파를 한 드롭다운으로. 목록에 없으면 '직접 입력'
 function schoolField() {
@@ -212,29 +257,18 @@ function schoolField() {
       new Option(s), ...subs.map((sub) => new Option(sub, `${s} ${sub}`)))),
     new Option('직접 입력', SG_CUSTOM));
   const custom = input('school_custom', { placeholder: '유파 하위유파' });
-  sel.addEventListener('input', () => { sgSyncSchool(); if (sel.value === SG_CUSTOM) custom.focus(); });
+  sel.addEventListener('input', () => { sgSyncSchool(); sgRefreshPicks(); if (sel.value === SG_CUSTOM) custom.focus(); });
   return h('div', { className: 'row' }, sel, custom);
 }
 function sgSyncSchool() {
   form.elements.school_custom.hidden = form.elements.school.value !== SG_CUSTOM;
-  sgSyncNinpo();
-}
-
-// 인법 자동완성: 범용 + 고른 유파. 하위유파를 고르면 상위유파 인법은 제외. 유파를 안 골랐거나 직접 입력이면 전체
-function sgSyncNinpo() {
-  const list = $('#sg-ninpo'), school = form.elements.school.value;
-  const known = Object.keys(SG_SCHOOLS).some((s) => school === s || school.startsWith(`${s} `));
-  const all = form.elements.np_all.checked || !known;
-  list.replaceChildren(...Object.entries(ninpo)
-    .filter(([, v]) => all || !v.school || v.school === '범용' || v.school === school)
-    .map(([n]) => new Option(n)));
 }
 
 // 예전 저장 파일(유파/하위유파 따로)을 드롭다운 값으로 옮김
 function sgMigrateSchool(d) {
   const sel = form.elements.school;
   if (!('subschool' in d) && (!d.school || sel.value)) return;
-  const v = [d.school, d.subschool].filter(Boolean).join(' ');
+  const v = [d.school, d.subschool].filter(Boolean).join(' ').replace(/^하스바 닌군/, '하스바 인군');
   sel.value = v;
   if (v && sel.value !== v) {
     sel.value = SG_CUSTOM;
@@ -266,8 +300,7 @@ function sgBuild() {
         location.reload();
       } }, '삭제') : '',
       h('button', { type: 'button', onclick: () => download(SG_TEMPLATE, 'ninpo-template.json') }, '템플릿'),
-      h('span', { className: 'hint' }, names.length ? `${names.length}개` : '없어도 직접 입력 가능')),
-    h('datalist', { id: 'sg-ninpo' })));
+      h('span', { className: 'hint' }, names.length ? `${names.length}개` : '없어도 직접 입력 가능'))));
 
   form.append(section('기본',
     field('이름', input('name')),
@@ -294,19 +327,16 @@ function sgBuild() {
     field('잃은 칸', h('div', { className: 'row worlds' }, ...SG_CATS.map((c, i) => chk(`hp_${i}`, c))))));
 
   const npRow = (i) => {
-    const name = input(`np${i}_name`, { placeholder: '인법명' });
-    name.setAttribute('list', 'sg-ninpo');
-    name.addEventListener('change', () => fillNinpo(i));
-    return h('div', { className: 'ab', 'data-n': i + 1 }, name,
-      select(`np${i}_type`, Object.keys(SG_NP_TYPES)),
+    const pick = h('select', { name: `np${i}_pick` });
+    pick.onchange = () => fillNinpo(i, pick.value);
+    return h('div', { className: 'ab', 'data-n': i + 1 }, pick,
       sgSkillSelect(`np${i}_skill`, '지정특기', '자유', '없음'),
+      input(`np${i}_name`, { placeholder: '인법명' }),
+      select(`np${i}_type`, Object.keys(SG_NP_TYPES)),
       h('div', { className: 'row' }, input(`np${i}_range`, { placeholder: '간격' }), input(`np${i}_cost`, { placeholder: '코스트' })),
       h('textarea', { name: `np${i}_effect`, placeholder: '효과', rows: 2 }));
   };
-  const npAll = input('np_all', { type: 'checkbox' });
-  npAll.addEventListener('input', sgSyncNinpo);
   form.append(section('인법',
-    field('목록', h('label', { className: 'chip' }, npAll, '다른 유파 인법도 보기')),
     field('접근전 공격', sgSkillSelect('np0_skill', '지정특기')),
     ...SG_NP_Y.slice(1).map((_, i) => npRow(i + 1))));
 
@@ -343,6 +373,12 @@ start({
   },
   build: sgBuild,
   draw: sgDraw,
-  afterWrite(d) { sgMigrateSchool(d); sgSyncSchool(); sgSyncGap(); },
-  afterReset() { sgSyncSchool(); sgSyncGap(); },
+  afterWrite(d) {
+    sgMigrateSchool(d); sgSyncSchool(); sgSyncGap();
+    SG_NP_Y.slice(1).forEach((_, j) => {
+      const i = j + 1, name = npField(i, 'name').value;
+      sgRefreshPick(i, d[`np${i}_pick`] || (name ? (name in ninpo ? name : SG_CUSTOM) : ''));
+    });
+  },
+  afterReset() { sgSyncSchool(); sgSyncGap(); SG_NP_Y.slice(1).forEach((_, j) => sgRefreshPick(j + 1, '')); },
 });
