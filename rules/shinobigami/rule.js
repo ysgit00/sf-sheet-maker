@@ -217,18 +217,24 @@ function sgAllowed(spec = '자유') {
   return list.length ? list : all;
 }
 
-// 범용 + 고른 유파 인법을 유파별로 묶어 표시. 하위유파를 고르면 상위유파 인법은 제외. 유파를 안 골랐거나 직접 입력이면 전체
-// 범위 밖이 된 기존 선택값은 유지
+// 범용 + 고른 유파 인법을 유파별로 묶어 표시 (유파마다 일반 → 비전 순). 하위유파를 고르면 상위유파 인법 중 비전인법은 제외
+// 유파를 안 골랐거나 직접 입력이면 전체. 범위 밖이 된 기존 선택값은 유지
 function sgRefreshPick(i, keep = npField(i, 'pick').value) {
   const pick = npField(i, 'pick'), school = form.elements.school.value;
-  const known = Object.keys(SG_SCHOOLS).some((s) => school === s || school.startsWith(`${s} `));
-  const groups = {};
+  const up = Object.keys(SG_SCHOOLS).find((s) => school === s || school.startsWith(`${s} `));
+  const groups = { 범용: [] }, label = { 범용: '범용' };
   for (const [k, v] of Object.entries(ninpo)) {
     const g = v.school || '기타';
-    if (!known || g === '범용' || g === school || g === '기타') (groups[g] ||= []).push(k);
+    if (up && !(g === '범용' || g === school || g === '기타' || (g === up && !v.secret))) continue;
+    if (!label[g]) {
+      groups[g] = []; groups[`${g}\n비전`] = [];
+      label[g] = sgSchoolName(g);
+      label[`${g}\n비전`] = up ? '비전' : `${label[g]} 비전`;
+    }
+    (groups[v.secret ? `${g}\n비전` : g] ||= []).push(k);
   }
-  pick.replaceChildren(new Option('-', ''),
-    ...Object.entries(groups).map(([g, ks]) => h('optgroup', { label: g === '범용' ? g : sgSchoolName(g) }, ...ks.map((k) => new Option(k)))));
+  pick.replaceChildren(new Option('-', ''), ...Object.entries(groups).filter(([, ks]) => ks.length)
+    .map(([g, ks]) => h('optgroup', { label: label[g] ?? '범용 비전' }, ...ks.map((k) => new Option(k)))));
   if (keep in ninpo && ![...pick.options].some((o) => o.value === keep)) pick.add(new Option(`${keep} (다른 유파)`, keep));
   pick.add(new Option('직접 입력', SG_CUSTOM));
   pick.value = keep;
