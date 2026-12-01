@@ -13,7 +13,9 @@ const SG_BASIC = [
 ];
 // 배경: 첫 줄은 라벨 오른쪽, 나머지 두 줄은 칸 전체
 const SG_BACKGROUND = [[168, 700], [100, 700], [100, 700]].map(([l, r], i) => [l, r, (SG_ROW[5 + i] + SG_ROW[6 + i]) / 2]);
-const SG_NAME = [105, 200, 450, 42];
+// 이름 칸은 두 줄: 윗줄(name_top)은 라벨 오른쪽, 아랫줄(name)은 칸 전체
+const SG_NAME_TOP = [160, 157, 390, 40];
+const SG_NAME = [105, 201, 450, 41];
 
 const SG_CATS = ['기술', '체술', '인술', '모술', '전술', '요술'];
 const SG_SKILLS = [
@@ -105,8 +107,8 @@ function sgGaps(d) {
 }
 
 function sgDraw(d) {
-  const [x, y, w, hh] = SG_NAME;
-  fitText(d.name, x, y, w, hh, 36, 14, false, true);
+  fitText(d.name_top, ...SG_NAME_TOP, 32, 12, false, true);
+  fitText(d.name, ...SG_NAME, 36, 14, false, true);
   for (const [k, , r, l, rr] of SG_BASIC) {
     const v = d[k] === SG_CUSTOM ? d[`${k}_custom`] : k === 'school' ? sgSchoolName(d.school) : d[k];
     fitText(v, l, SG_ROW[r] + 4, rr - l, SG_ROW[r + 1] - SG_ROW[r] - 8, 28, 12);
@@ -353,7 +355,7 @@ function sgBuild() {
     h('span', { className: 'hint' }, '중복 선택 가능'))));
 
   form.append(section('기본',
-    field('이름', input('name')),
+    field('이름', h('div', { className: 'stack' }, input('name_top', { placeholder: '윗줄' }), input('name', { placeholder: '아랫줄' }))),
     ...SG_BASIC.map(([k, label]) => field(label, k === 'school' ? schoolField() : k === 'rank' ? rankField() : input(k))),
     field('숙적', input('rival'))));
 
@@ -380,7 +382,9 @@ function sgBuild() {
     gapRow));
 
   form.append(section('생명력',
-    field('잃은 칸', h('div', { className: 'row worlds' }, ...SG_CATS.map((c, i) => chk(`hp_${i}`, c))))));
+    // 줄바꿈되면 3개씩 두 줄
+    field('잃은 칸', h('div', { className: 'worlds' }, ...[0, 3].map((s) => h('div', { className: 'nowrap' },
+      ...SG_CATS.slice(s, s + 3).map((c, i) => chk(`hp_${s + i}`, c))))))));
 
   const npRow = (i) => {
     const pick = h('select', { name: `np${i}_pick` });
