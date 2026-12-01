@@ -94,23 +94,13 @@ function drawSheet(d) {
   for (const f of BASIC) text(d[f.k] || '', f.x, f.y);
 
   const cur = CATS.indexOf(d.curiosity);
-  if (cur >= 0) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = '#888';
-    for (const [l, r] of GAP_X.slice(cur, cur + 2)) ctx.fillRect(l, GAP_Y[0], r - l, GAP_Y[1] - GAP_Y[0]);
-    ctx.restore();
-  }
+  if (cur >= 0) for (const [l, r] of GAP_X.slice(cur, cur + 2)) shade(l, GAP_Y[0], r - l, GAP_Y[1] - GAP_Y[0], '#888');
   CATS.forEach((_, c) => SKILLS[c].forEach((name, i) => {
     const x = STAR_X[c], y = starY(i);
     if (d[`sk_${c}_${i}`]) {
       if (d.skill_mark === 'fill') {
-        ctx.save();
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.fillStyle = '#c8c8c8';
         const [l, r] = CELL_X[c], t = CELL_Y[i] + 2;
-        ctx.fillRect(l, t, r - l, CELL_Y[i + 1] - t);
-        ctx.restore();
+        shade(l, t, r - l, CELL_Y[i + 1] - t, '#c8c8c8');
       } else {
         ctx.font = `28px ${FONT}`;
         ellipse(x + NAME_DX[c], y, ctx.measureText(nm(name)).width / 2 + 10, 16);
@@ -118,8 +108,9 @@ function drawSheet(d) {
     }
     if (d.fear === name) star(x + 1, y, 13);
   }));
-  if (d.curiosity) text(nm(d.curiosity), 960, 565, 30);
-  if (d.fear) text(nm(d.fear), 1380, 565, 30);
+  // 칸(세로 542~592) 가운데에 맞춤
+  fitText(nm(d.curiosity || ''), 960, 544, 250, 46, 36, 20);
+  fitText(nm(d.fear || ''), 1380, 544, 480, 46, 36, 20);
 
   for (const k in HP_Y) {
     const v = +d[k];
@@ -151,41 +142,33 @@ function drawSheet(d) {
 }
 
 const opt = (k) => h('option', { value: k, 'data-k': k }, nm(k));
-const skillSelect = (name, empty = '-', ...extra) => h('select', { name }, new Option(empty, ''), ...extra.map((o) => new Option(o)),
-  ...CATS.map((c, i) => h('optgroup', { label: nm(c), 'data-k': c }, ...SKILLS[i].map(opt))));
+const abSkillSelect = (name, empty, ...extra) =>
+  skillSelect(name, CATS, SKILLS, empty, extra, opt, (c) => ({ label: nm(c), 'data-k': c }));
 
 function build() {
   const worldBox = h('div', { className: 'worlds' }, ...worlds.map((w) => {
-    const cb = input(`world_${w}`, { type: 'checkbox' });
+    const l = chk(`world_${w}`, w), cb = l.firstChild;
     cb.defaultChecked = w === worlds[0];
     // form.oninput 보다 먼저 실행되어, 바뀐 이름으로 그려짐
     cb.oninput = () => { applyRename(); AB_Y.forEach((_, i) => refreshPick(i)); };
-    return h('label', { className: 'chip' }, cb, w);
+    return l;
   }), worlds.length ? '' : '어빌리티 데이터가 없습니다. 불러오거나 아래에서 직접 입력하세요.');
-  const customIn = input('', { type: 'file', multiple: true, hidden: true });
-  customIn.onchange = async () => {
-    const stored = loadPacks();
-    try {
-      for (const f of customIn.files) {
-        const c = JSON.parse(await f.text());
-        for (const p of [c].flat()) {
-          if (typeof p.world !== 'string' || typeof p.abilities !== 'object') throw f.name;
-          stored[p.world] = { abilities: p.abilities, rename: p.rename };
-        }
-      }
-      localStorage.setItem(CUSTOM_KEY, JSON.stringify(stored));
-      location.reload();
-    } catch (e) { alert(`형식이 올바르지 않습니다: ${e}\n템플릿을 참고해 주세요.`); }
-    customIn.value = '';
-  };
   const has = worlds.length > 0;
-  const upload = h('label', { className: 'btn' }, customIn, has ? '추가' : '어빌리티 데이터 불러오기');
-  const clear = h('button', { type: 'button', onclick: () => {
-    if (!confirm('불러온 월드세팅/어빌리티를 모두 삭제할까요?')) return;
-    localStorage.removeItem(CUSTOM_KEY);
-    location.reload();
-  } }, '삭제');
-  const template = h('button', { type: 'button', onclick: () => download(TEMPLATE, 'world-template.json') }, '템플릿');
+  const stored = loadJSON(CUSTOM_KEY);
+  const { upload, clear, template } = dataButtons({
+    key: CUSTOM_KEY,
+    label: has ? '추가' : '어빌리티 데이터 불러오기',
+    confirmMsg: '불러온 월드세팅/어빌리티를 모두 삭제할까요?',
+    template: TEMPLATE,
+    templateName: 'world-template.json',
+    merge(c, file) {
+      for (const p of [c].flat()) {
+        if (typeof p.world !== 'string' || typeof p.abilities !== 'object') throw file;
+        stored[p.world] = { abilities: p.abilities, rename: p.rename };
+      }
+    },
+    result: () => stored,
+  });
   form.append(has
     ? h('section', {}, h('h2', { className: 'head' }, '월드세팅', h('span', { className: 'sub' }, upload, ' · ', clear)), worldBox)
     : section('월드세팅', worldBox, h('div', { className: 'row' }, upload, template)));
@@ -196,29 +179,23 @@ function build() {
 
   const grid = h('table', { className: 'skills' }, h('tr', {}, ...CATS.map((c) => h('th', { 'data-k': c }, c))));
   SKILLS[0].forEach((_, i) => grid.append(h('tr', {}, ...CATS.map((_, c) =>
-    h('td', {}, h('label', { className: 'chip' }, input(`sk_${c}_${i}`, { type: 'checkbox' }), h('span', { 'data-k': SKILLS[c][i] })))))));
+    h('td', {}, chk(`sk_${c}_${i}`, h('span', { 'data-k': SKILLS[c][i] })))))));
   const mark = h('div', { className: 'row' },
     radio('skill_mark', 'circle', '동그라미', true), radio('skill_mark', 'fill', '색칠'));
   form.append(section('특기', field('습득 표시', mark), grid,
     field('호기심', h('select', { name: 'curiosity' }, new Option('-', ''), ...CATS.map(opt))),
-    field('공포심', skillSelect('fear'))));
+    field('공포심', abSkillSelect('fear'))));
 
-  // 다시 누르면 선택 해제
-  const gauge = (name) => h('div', { className: 'gauge' }, ...Array.from({ length: 12 }, (_, i) => {
-    const l = radio(name, String(i + 1), i + 1), el = l.firstChild;
-    el.onpointerdown = () => (el.was = el.checked);
-    el.onclick = () => { if (el.was) { el.checked = el.was = false; update(); } };
-    return l;
-  }));
+  const gauge = (name) => h('div', { className: 'gauge' }, ...Array.from({ length: 12 }, (_, i) => toggleRadio(name, String(i + 1), i + 1)));
   form.append(section('생명력 / 이성치', field('생명력', gauge('hp')), field('이성치', gauge('san'))));
 
   form.append(section('어빌리티',
-    field('기본공격', skillSelect('basic_skill', '지정특기')),
+    field('기본공격', abSkillSelect('basic_skill', '지정특기')),
     ...AB_Y.map((_, i) => {
       const pick = h('select', { name: `ab${i}_pick` });
       pick.onchange = () => fillAbility(i, pick.value);
       return h('div', { className: 'ab', 'data-n': i + 1 }, pick,
-        skillSelect(`ab${i}_skill`, '지정특기', '없음'),
+        abSkillSelect(`ab${i}_skill`, '지정특기', '없음'),
         input(`ab${i}_name`, { placeholder: '이름' }),
         select(`ab${i}_type`, Object.keys(TYPES)),
         h('textarea', { name: `ab${i}_effect`, placeholder: '효과', rows: 2 }));
@@ -228,10 +205,9 @@ function build() {
 
   form.append(section('인물란', ...PEOPLE_Y.map((_, i) => h('div', { className: 'row person' },
     input(`p${i}_name`, { placeholder: '이름' }),
-    h('label', { className: 'chip' }, input(`p${i}_home`, { type: 'checkbox' }), '거처'),
-    h('label', { className: 'chip' }, input(`p${i}_secret`, { type: 'checkbox' }), '비밀'),
+    chk(`p${i}_home`, '거처'), chk(`p${i}_secret`, '비밀'),
     input(`p${i}_emo`, { placeholder: '감정', className: 'emo' }),
-    select(`p${i}_sign`, ['+', '-'])))));
+    signField(`p${i}_sign`)))));
 
   form.append(section('기타',
     field('MEMO', h('textarea', { name: 'memo', rows: 4 })),
@@ -287,13 +263,7 @@ function syncAbility(i) {
   for (const n of ['name', 'type', 'effect']) abField(i, n).hidden = !custom;
   const a = abilities[key], skill = abField(i, 'skill');
   const opts = custom ? null : a ? allowed(a.skill) : [];
-  skill.hidden = !!opts && opts.length <= 1;
-  for (const o of skill.options) o.hidden = !!opts && !!o.value && !opts.includes(o.value);
-  for (const g of skill.querySelectorAll('optgroup')) g.hidden = [...g.children].every((o) => o.hidden);
-}
-
-function loadPacks() {
-  try { return JSON.parse(localStorage.getItem(CUSTOM_KEY)) || {}; } catch { return {}; }
+  limitSkills(skill, opts);
 }
 
 start({
@@ -305,7 +275,7 @@ start({
   fonts: [`20px ${FONT}`, `bold 20px ${FONT}`, HEAD_FONT.replace('{}', 20)],
   fontText: () => Object.values(rn),
   init() {
-    const packs = loadPacks();
+    const packs = loadJSON(CUSTOM_KEY);
     worlds = Object.keys(packs);
     for (const w of worlds) {
       const p = packs[w];

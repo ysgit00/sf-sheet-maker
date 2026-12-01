@@ -52,6 +52,15 @@ function fitText(s, x, y, w, h, max = 20, min = 9, top = false, center = false, 
   ctx.textAlign = 'left';
 }
 
+// 시트 인쇄가 비치도록 곱하기로 칠함
+function shade(x, y, w, h, color) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+
 function ellipse(x, y, rx, ry) {
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
@@ -108,6 +117,18 @@ const radio = (name, value, label, checked) => {
   el.defaultChecked = !!checked;
   return h('label', { className: 'chip' }, el, label);
 };
+// 선택된 것을 다시 누르면 해제되는 radio. input 은 pointer-events: none 이라 label 에서 누르기 전 상태를 기록
+const toggleRadio = (name, value, label) => {
+  const l = radio(name, value, label), el = l.firstChild;
+  l.onpointerdown = () => (el.was = el.checked);
+  el.onclick = () => {
+    if (el.was) { el.checked = false; update(); }
+    el.was = false;
+  };
+  return l;
+};
+// 인물란 감정 +/−. 값은 '+' / '-'
+const signField = (name) => h('div', { className: 'sign' }, toggleRadio(name, '+', '+'), toggleRadio(name, '-', '−'));
 const stepper = (name, max) => {
   const el = input(name, { type: 'number', min: 0, max });
   const step = (d) => { el.value = Math.min(max, Math.max(0, (+el.value || 0) + d)) || ''; update(); };
@@ -115,8 +136,48 @@ const stepper = (name, max) => {
     h('button', { type: 'button', onclick: () => step(-1) }, '−'), el,
     h('button', { type: 'button', onclick: () => step(1) }, '+'));
 };
+const chk = (name, label) => h('label', { className: 'chip' }, input(name, { type: 'checkbox' }), label);
 const field = (label, el) => h('label', { className: 'f' }, h('span', {}, label), el);
 const section = (title, ...kids) => h('section', {}, h('h2', {}, title), ...kids);
+
+// 분야별 optgroup 으로 묶은 특기 select. opt·group 으로 option·optgroup 속성을 바꿀 수 있음
+const skillSelect = (name, cats, skills, empty = '-', extra = [], opt = (s) => new Option(s), group = (c) => ({ label: c })) =>
+  h('select', { name }, new Option(empty, ''), ...extra.map((o) => new Option(o)),
+    ...cats.map((c, i) => h('optgroup', group(c), ...skills[i].map(opt))));
+
+// 지정특기 select 에 고를 수 있는 특기(opts)만 보임. null 이면 전부, 하나 이하면 select 를 숨김
+function limitSkills(sel, opts) {
+  sel.hidden = !!opts && opts.length <= 1;
+  for (const o of sel.options) o.hidden = !!opts && !!o.value && !opts.includes(o.value);
+  for (const g of sel.querySelectorAll('optgroup')) g.hidden = [...g.children].every((o) => o.hidden);
+}
+
+const loadJSON = (key) => {
+  try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+};
+
+// 룰 데이터(JSON) 불러오기·삭제·템플릿 버튼. merge(json, 파일명) 는 형식이 틀리면 throw, result() 를 저장.
+// accept 를 걸면 일부 인앱 브라우저에서 선택 창이 안 뜨므로 제한하지 않음
+function dataButtons({ key, label, confirmMsg, template, templateName, merge, result }) {
+  const fileIn = input('', { type: 'file', multiple: true, hidden: true });
+  fileIn.onchange = async () => {
+    try {
+      for (const f of fileIn.files) merge(JSON.parse(await f.text()), f.name);
+      localStorage.setItem(key, JSON.stringify(result()));
+      location.reload();
+    } catch (e) { alert(`형식이 올바르지 않습니다: ${e}\n템플릿을 참고해 주세요.`); }
+    fileIn.value = '';
+  };
+  return {
+    upload: h('label', { className: 'btn' }, fileIn, label),
+    clear: h('button', { type: 'button', onclick: () => {
+      if (!confirm(confirmMsg)) return;
+      localStorage.removeItem(key);
+      location.reload();
+    } }, '삭제'),
+    template: h('button', { type: 'button', onclick: () => download(template, templateName) }, '템플릿'),
+  };
+}
 
 function portraitSection(hint) {
   const portraitIn = input('', { type: 'file', accept: 'image/*', hidden: true });
